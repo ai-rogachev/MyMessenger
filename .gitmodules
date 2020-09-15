@@ -1,0 +1,6 @@
+[submodule "extern/rapidjson"]
+	path = extern/rapidjson
+	url = https://github.com/JyoCoin/rapidjson.git
+[submodule "extern/cryptopp"]
+	path = extern/cryptopp
+	url = https://github.com/weidai11/cryptopp.git

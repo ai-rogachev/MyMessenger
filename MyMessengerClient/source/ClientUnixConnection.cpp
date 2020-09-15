@@ -1,0 +1,232 @@
+/*
+*/
+#ifndef WIN
+#include <iostream>
+
+#include "ClientUnixConnection.h"
+
+#include "../Command.h"
+#include "../CommandManager.h"
+
+const int INVALID_SOCKET = -1;
+const int SOCKET_ERROR = -1;
+
+ClientUnixConnection::ClientUnixConnection() :
+    m_hostName("188.243.16.111")
+    , m_port("11044")
+{
+}
+
+ClientUnixConnection::~ClientUnixConnection()
+{
+}
+
+bool ClientUnixConnection::CreateClientConnection()
+{
+	if (!InitWinSock())
+		return false;
+	if (!ConnectToSrv())
+		return false;
+
+	return true;
+}
+
+// ��������� ������� ������ ��������� � ��� ����� ����� 
+// ��������� ���� ���������.
+bool ClientUnixConnection::SendCommand(Command & cmd)
+{
+	// command to JSON string
+	std::string buffer = cmd.ToString();
+	if (buffer.empty())
+		return false;
+
+	int bufferSize = buffer.size();
+	std::string strBufSize = std::to_string((int) bufferSize);
+
+	bufferSize = bufferSize + strBufSize.size() + 1;
+	strBufSize = std::to_string((int) bufferSize);
+
+	buffer = strBufSize + ";" + buffer;
+	bufferSize = buffer.size();
+
+	// send message while all not be sended
+	size_t bufSize = bufferSize;
+	while (bufSize > 0)
+	{
+		int res = send(m_clientSocket, buffer.c_str(), bufferSize, NULL);
+		if (res == SOCKET_ERROR)
+		{
+			printf("send buffer failed with error: %d\n", 0);
+			closesocket(m_clientSocket);
+			return false;
+		}
+		bufSize -= res;
+	}
+	return true;
+}
+
+bool ClientUnixConnection::RecvCommand(std::unique_ptr<Command>& cmd)
+{
+	// get buffer size
+	std::vector<char> bufSize(g_bufferSize);
+
+	std::string size;
+	std::string args;
+	unsigned bufferSize = g_bufferSize;
+	bool bSetSize = false;
+
+	while (bufferSize > 0)
+	{
+		int iRes = recv(m_clientSocket, &bufSize[0], bufSize.size(), NULL);
+		if (iRes != 0)
+		{
+			printf("shutdown failed with error: %d\n", 0);
+			closesocket(m_clientSocket);
+			return false;
+		}
+		if (iRes == SOCKET_ERROR)
+		{
+			printf("recv() is OK!\n");
+			return false;
+		}
+		std::string strBuf(bufSize.begin(), bufSize.end());
+
+		if (!bSetSize)
+		{
+			bSetSize = true;
+
+			size_t pos = strBuf.find(";");
+			size = strBuf.substr(0, pos);
+			args = strBuf.substr(pos + 1, strBuf.size());
+
+			unsigned uSize = std::stoul(size);
+			bufferSize = uSize;
+		}
+		else
+		{
+			args = args + strBuf;
+		}
+		bufferSize -= iRes;
+	}
+
+	std::cout << args << std::endl;
+
+	cmd = m_cmdManager.CreateCommand(args);
+	return true;
+}
+
+bool ClientUnixConnection::RunSendLoop()
+{
+	// �������� ����� �� ������
+	// ������� JSON ��������� ������ �� ������
+	// ��������� ������
+	// �������� JSON �������
+	// ������������ ����������� ������ 
+	// - ��������� ������� - ������� ��������� � �������
+	// � ������ ������������ ������� �� �������.
+
+	while (true)
+	{
+		if (!m_engine->IsCommandSendQueueEmpty())
+		{
+			std::unique_ptr<Command> cmdSend = m_engine->GetSendCommand();
+			if (cmdSend != nullptr)
+				SendCommand(*cmdSend);
+		}
+	}
+}
+
+// �������� ����� �� ������
+// ������� JSON ��������� ������ �� ������
+bool ClientUnixConnection::RunRecvLoop()
+{
+	while (true)
+	{
+		std::unique_ptr<Command> cmdRecv = nullptr;
+		if (RecvCommand(cmdRecv))
+		{
+			cmdRecv->SetClientEngine(m_engine);
+			m_engine->AddRecvCommand(std::move(cmdRecv));
+		}
+	}
+}
+
+void ClientUnixConnection::ReadConfigFile()
+{
+}
+
+bool ClientUnixConnection::InitWinSock()
+{
+	struct addrinfo hints;
+	ZeroMemory(&hints, sizeof(hints));
+	hints.ai_family = AF_UNSPEC;
+	hints.ai_socktype = SOCK_STREAM;
+	hints.ai_protocol = IPPROTO_TCP;
+
+	// Resolve the server address and port
+	iRes = getaddrinfo(m_hostName.c_str(), m_port.c_str(), &hints, &m_socketInfo);
+	if (iRes != 0) {
+		printf("getaddrinfo failed with error: %d\n", iRes);
+		return false;
+	}
+
+	return true;
+}
+
+bool ClientUnixConnection::ConnectToSrv()
+{
+	int iRes = 0;
+	// Attempt to connect to an address until one succeeds
+	for (m_connectInfo = m_socketInfo; 
+			m_connectInfo != NULL; m_connectInfo = m_connectInfo->ai_next)
+	{
+		// Create a SOCKET for connecting to server
+		m_clientSocket = socket(m_connectInfo->ai_family, 
+			m_connectInfo->ai_socktype, m_connectInfo->ai_protocol);
+
+		if (m_clientSocket == INVALID_SOCKET)
+		{
+			printf("socket failed with error: %ld\n", 0);
+			Cleanup();
+			return false;
+		}
+
+		// Connect to server.
+		iRes = connect(m_clientSocket, m_connectInfo->ai_addr,
+			(int) m_connectInfo->ai_addrlen);
+		
+		if (iRes == SOCKET_ERROR) 
+		{
+			closesocket(m_clientSocket);
+			m_clientSocket = INVALID_SOCKET;
+			continue;
+		}
+		break;
+	}
+
+	freeaddrinfo(m_socketInfo);
+
+	if (m_clientSocket == INVALID_SOCKET) {
+		printf("Unable to connect to server!\n");
+		return false;
+	}
+
+	//if (!MakeNonblocking(m_clientSocket))
+	//	return false;
+
+	return true;
+}
+
+bool ClientUnixConnection::MakeNonblocking(uint32_t handle)
+{
+	unsigned long int on = 1;
+	const int result = ::ioctlsocket(handle, FIONBIO, &on);
+	if (result < 0)
+	{
+		fprintf(stderr, "error: ioctlsocket()=%d\n", 0);
+		return false;
+	}
+	return true;
+}
+
+#endif
