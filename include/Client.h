@@ -2,7 +2,10 @@
 /*
 	2020-01-15
 */
+#include <vector>
+
 #include "IClient.h"
+#include "ICommandManager.h"
 
 class Message;
 
@@ -12,10 +15,6 @@ public:
 	Client();
 	virtual ~Client();
 
-	// Inherited via IClient
-	// Message
-	void SetMsg(std::unique_ptr<Message> msg) override;
-	Message* GetMsg() override;
 	// Password
 	void SetPassword(const std::string& password) override;
 	std::string GetPassword() override;
@@ -28,28 +27,26 @@ public:
 	// Status
 	void SetStatus(CLIENT_STATUS status) override;
 	CLIENT_STATUS GetStatus() override;
-
 	// Socket
-	void SetSocket(uint32_t handle) override
-	{
-		m_socket = handle;
-	}
-	uint32_t GetSocket() override
-	{ 
-		return m_socket;
-	}
-	uint64_t GetBufferSize()
-	{
-		return m_bufferSize;
-	}
-	void SetBufferSize(uint32_t bufferSize)
-	{ 
-		m_bufferSize = bufferSize;
-	}
-	void SetBufferSize(std::string& bufferSize)
-	{
-		m_bufferSize = std::stoul(bufferSize);
-	}
+	void SetSocket(uint32_t handle) override;
+	uint32_t GetSocket() override;
+	// buffer
+	uint64_t GetBufferSize();
+	void SetBufferSize(uint32_t bufferSize);
+	void SetBufferSize(std::string& bufferSize);
+	
+	// Входящее сообщение
+	virtual void AddUnprocessedRecvMsg(std::unique_ptr<Message> msg) override;
+	// Входящая команды
+	virtual void AddProcessedSendCmd(std::unique_ptr<Command> msg) override;
+
+	// Сообщение для отправки
+	virtual std::unique_ptr<Message> GetSendMsg() override;
+	virtual bool hasSendMsg() override;
+
+	virtual void SetCmdManager(std::unique_ptr<ICommandManager> cmdManager) override;
+	virtual void SetContext(CmdContext* context) override;
+	virtual void ExecuteCmd() override;
 
 private:
 	uint32_t m_socket;
@@ -58,21 +55,7 @@ private:
 	CLIENT_STATUS m_status;
 
 	std::string m_login;
-	std::string m_hashPassword;
 	std::string m_hashSession;
 
-    std::string m_recvMsg;
-    std::string m_sendMsg;
-
-	std::unique_ptr<Message> m_clientMsg;
-
-	// Inherited via IClient
-	// Receive
-	virtual std::string GetRecvMsg() override;
-	virtual void SetRecvMsg(const std::string & str) override;
-	virtual bool IsRecvMsgEmpty() override;
-	// Send
-	virtual std::string GetSendMsg() override;
-	virtual void SetSendMsg(const std::string & str) override;
-	virtual bool IsSendMsgEmpty() override;
+	std::unique_ptr<ICommandManager> m_cmdManager;
 };

@@ -1,71 +1,70 @@
 #pragma once
-/*
-*/
+
 #include <memory>
-#include <functional>
-#include <atomic>
 
-#include "Command.h"
+#include "IModule.h"
 #include "IClient.h"
+//#include "IClientController.h"
+#include "ICommandManager.h"
+#include "IViewManager.h"
+#include "log/ILogger.h"
 
-class IClientEngine
+class IClient;
+class IEncrypter;
+class IClientConnection;
+class IClientController;
+
+/// <summary>
+/// Ѕазовый интерфей дл€ клиента.
+/// ѕостроим клиент по модульному принципу,
+/// чтобы потом проще заменить какой - то из модулей.
+/// ¬ первом варианте клиент содержит 5 модулей.
+/// 
+/// IClientEngine - это логика  работы приложени€,
+/// он сам решает что делать с модул€ми, что от них получать
+/// и что с этим делать.
+/// </summary>
+class IClientEngine : public IModule
 {
-protected:
-    std::atomic<bool> m_stopLoop;
-
 public:
-    IClientEngine() :
-        m_client(nullptr)
-        , m_stopLoop(true) {};
-	virtual ~IClientEngine() {};
+    /// <summary>
+    /// —оединение
+    /// </summary>
+    //virtual IClientConnection* GetConnection() = 0;
+    virtual void SetConnection(
+        std::unique_ptr<IClientConnection> connection) = 0;
 
-    virtual void CallbackSendMessage(IClient* client) = 0;
-    virtual void CallbackRecvMessage(IClient* client) = 0;
+    /// <summary>
+    /// «апустить обмен командами
+    /// </summary>
+    virtual void Start() = 0;
 
-    virtual void AddSendCommand(std::unique_ptr<Command> cmd) = 0;
-	virtual std::unique_ptr<Command> GetSendCommand() = 0;
+    /// <summary>
+    /// GUI - прием команд от пользовател€
+    /// </summary>
+    virtual IClientController* GetController() = 0;
+    virtual void SetController(
+        std::unique_ptr<IClientController> controller) = 0;
 
-    virtual void AddRecvCommand(std::unique_ptr<Command> cmd) = 0;
-	virtual std::unique_ptr<Command> GetRecvCommand() = 0;
-	
-	virtual bool IsCommandSendQueueEmpty() = 0;
-	virtual bool IsCommandRecvQueueEmpty() = 0;
+    /// <summary>
+    /// Ћокальный клиент
+    /// </summary>
+    /// <param name="client"></param>
+    virtual IClient* GetClient() = 0;
+    virtual void SetClient(
+        IClient* client) = 0;
 
-    virtual bool CreateClientConnection(IClient* client) = 0;
-	virtual bool Run() = 0;
+    /// <summary>
+    /// ћодуль управлени€ командами
+    /// </summary>
+    /// <returns></returns>
+    virtual ICommandManager* GetCommandManager() = 0;
+    virtual void SetCommandManager(
+        std::unique_ptr<ICommandManager> cmdManager) = 0;
 
-    virtual void SetClient(IClient* client)
-	{	
-		m_client = client;	
-	};
-    
-    virtual IClient* GetClient() 
-    { 
-        return m_client; 
-    };
-
-    virtual void SetClientController(IClientController* controller)
-	{	
-		m_clientController = controller;	
-	};
-    virtual IClientController* GetClientController() 
-    { 
-        return m_clientController; 
-    };
-
-    virtual bool StartClient() = 0;
-
-    virtual void StopClient()
-    {
-        m_stopLoop = true;
-    };
-
-    virtual bool IsClientStoped()
-    {
-        return m_stopLoop.load();
-    }
-protected:
-    IClient* m_client;
-    IClientController* m_clientController;
+    /// <summary>
+    /// 
+    /// </summary>
+    /// <param name="viewManager"></param>
+    virtual void SetViewManager(IViewManager* viewManager) = 0;
 };
-

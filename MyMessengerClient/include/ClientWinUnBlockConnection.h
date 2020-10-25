@@ -29,16 +29,11 @@ public:
 	ClientWinUnBlockConnection();
 	virtual ~ClientWinUnBlockConnection();
 
-	bool CreateClientConnection();
-	void SetClientEngine(IClientEngine* clientEngine) 
-	{
-		m_engine = clientEngine; 
-	}
-
-	bool RunLoop();
-
-    bool SendCommand(IClient* client);
-    bool RecvCommand(IClient* client);
+	// Inherited via IClientConnection
+	virtual void SetEngine(IClientEngine* engine) override;
+	virtual bool Start() override;
+	virtual void Stop() override;
+	virtual bool CreateConnection() override;
 
 private:
 	std::string m_port;
@@ -47,15 +42,17 @@ private:
 	FD_SET m_writeSet;
 	FD_SET m_readSet;
 
-	uint32_t m_clientSocket;
-	uint32_t m_bufferSize;
+	uint64_t m_clientSocket;
+	uint64_t m_bufferSize;
 	struct addrinfo* m_socketInfo;
 	struct addrinfo* m_connectInfo;
 
 	IClientEngine* m_engine;
-
 private:
-	void ReadConfigFile();
+	bool RunLoop();
+
+	bool SendMsg(std::unique_ptr<Message>& msg);
+	std::unique_ptr<Message> RecvMsg();
 
 	bool InitWinSock();
 	bool ConnectToSrv();

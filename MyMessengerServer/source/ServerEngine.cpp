@@ -6,6 +6,11 @@
 #include "ServerEngine.h"
 #include "LogConsole.h"
 
+#include "setting/SettingsConnection.h"
+#include "CommandManager.h"
+#include "commands/CmdAcceptLogin.h"
+#include "commands/CmdError.h"
+
 #ifdef WIN
 
 #include "ServerWinConnection.h"
@@ -21,17 +26,21 @@
 ServerEngine::ServerEngine()
 {
 	m_hash = std::make_unique<HashMd5>();
-	m_crypto = std::make_unique<CryptoProtection>();
+	//m_crypto = std::make_unique<CryptoProtection>();
 	m_log = std::make_unique<LogConsole>();
+	m_context = std::make_unique<CmdContextServer>();
 #ifdef WIN
 	m_connect = std::make_unique<ServerWinConnection>();
 	m_dataSource = std::make_unique<DataSourceWinFile>();
+
+	m_connect->SetSettings(new SettingConnection());
 #else
 	m_connect = std::make_unique<ServerUnixConnection>();
 	m_dataSource = std::make_unique<DataSourceUnixFile>();
 #endif
 
 	m_connect->SetEventHandler(this);
+	m_context->SetServerEngine(this);
 }
 
 ServerEngine::~ServerEngine()
@@ -74,7 +83,7 @@ bool ServerEngine::RegisterClient(IClient* client)
 		// user with this login already exist
 		auto cmdErr = std::make_unique<CmdError>
 			(CmdError::CE_USEREXIST);
-		SetClientSendMessage(client, cmdErr.get());
+		client->AddProcessedSendCmd(std::move(cmdErr));
 	}
 	return res;
 }
@@ -84,15 +93,15 @@ bool ServerEngine::Authentication(IClient * client)
 	bool IsSame = m_dataSource->CheckClient(client);
 	if (IsSame)
 	{
-		SendHashSession(client);
 		AddOnlineClient(client);
+		SendHashSession(client);
 	}
 	else
 	{
 		// username or password is incorrect
 		auto cmdErr = std::make_unique<CmdError>
 			(CmdError::CE_WRONGLOGIN);
-		SetClientSendMessage(client, cmdErr.get());
+		client->AddProcessedSendCmd(std::move(cmdErr));
 	}
 	return IsSame;
 }
@@ -102,11 +111,11 @@ bool ServerEngine::Logout(IClient * client)
 	if (!RemoveOnlineClient(client))
 	{
 		// username or password is incorrect
-		auto cmdErr = std::make_unique<CmdError>
-			(CmdError::CE_USEROFFLINE);
-
-		SetClientSendMessage(client, cmdErr.get());
-		return false;
+		//auto cmdErr = std::make_unique<CmdError>
+		//	(CmdError::CE_USEROFFLINE);
+		//
+		//SetClientSendMessage(client, cmdErr.get());
+		//return false;
 	}
 	std::string empty("");
 	client->SetSessionHash(empty);
@@ -114,21 +123,30 @@ bool ServerEngine::Logout(IClient * client)
 	return true;
 }
 
+int ServerEngine::GetClientsCount()
+{
+	return m_clients.size();
+}
+
+void ServerEngine::ResetClientIterator()
+{
+	m_iterator = m_clients.begin();
+}
+
 bool ServerEngine::ForwardMessage(IClient * fromClient)
 {
-	Message* msg = fromClient->GetMsg();
+	auto msg = fromClient->GetSendMsg();
 	IClient* toClient = GetOnlineClient(msg->GetReceiver());
 	if (toClient == nullptr)
 	{
-		auto cmdErr = std::make_unique<CmdError>
-			(CmdError::CE_USEROFFLINE);
-		SetClientSendMessage(fromClient, cmdErr.get());
+		//auto cmdErr = std::make_unique<CmdError>
+		//	(CmdError::CE_USEROFFLINE);
+		//SetClientSendMessage(fromClient, cmdErr.get());
 		return false;
 	}
+	//auto cmd = std::make_unique<CmdMessage>(msg);
 
-	auto cmd = std::make_unique<CmdMessage>(msg);
-
-	SetClientSendMessage(toClient, cmd.get());
+	//SetClientSendMessage(toClient, cmd.get());
 	return true;
 }
 
@@ -196,58 +214,22 @@ void ServerEngine::SendHashSession(IClient * client)
 
 	session = m_hash->CreateHash(session);
 
-	auto cmdSession = std::make_unique<CmdClientSession>(session, false);
+	std::unique_ptr<Command> cmdSession = std::make_unique<CmdAcceptLogin>(session, false);
 	client->SetSessionHash(session);
-
-	SetClientSendMessage(client, cmdSession.get());
-}
-
-void ServerEngine::EncryptMessage(IClient * client)
-{
-	std::string encrypt = m_crypto->EncryptText(client->GetSendMsg());
-	client->SetSendMsg(encrypt);
-}
-
-void ServerEngine::DecryptMessage(IClient * client)
-{
-	std::string decrypt = m_crypto->DecryptText(client->GetRecvMsg());
-	client->SetRecvMsg(decrypt);
-}
-
-void ServerEngine::SetClientSendMessage(IClient * client, Command * cmd)
-{
-	std::string strCommand = cmd->ToString();
-	client->SetSendMsg(strCommand);
-}
-
-void ServerEngine::CallbackRecieveMsg(IClient * client)
-{
-	// Encrypte message
-	DecryptMessage(client);
-	std::string& decrypt = client->GetRecvMsg();
-	
-	// Create command
-	std::unique_ptr<Command> pCmd = m_cmdManager.CreateCommand(decrypt);
-	if (!pCmd)
-		return;
-
-	// Execute
-	pCmd->SetServerEngine(this);
-	pCmd->SetClient(client);
-	pCmd->Execute();
-}
-
-void ServerEngine::CallbackSendMsg(IClient* client)
-{
-	EncryptMessage(client);
+	client->AddProcessedSendCmd(std::move(cmdSession));
 }
 
 IClient * ServerEngine::CreateClient(uint32_t socket)
 {
-	auto client = std::make_unique<Client>();
-	client->SetSocket(socket);
-	AddClient(std::move(client));
+	auto cmdManager = std::make_unique<CommandManager>();
+	cmdManager->SetContext(m_context.get());
 
+	auto client = std::make_unique<Client>();
+
+	client->SetSocket(socket);
+	client->SetCmdManager(std::move(cmdManager));
+
+	AddClient(std::move(client));
 	return client.get();
 }
 
@@ -270,7 +252,7 @@ void ServerEngine::OnDisconnet(const std::string & msg)
 {
 }
 
-void ServerEngine::OnRecieveMessage(const std::string & msg)
+void ServerEngine::OnReceiveMessage(const std::string & msg)
 {
 	m_log->LogEvent(LOG_EVENT_TYPE::LET_INFO, msg);
 }

@@ -26,7 +26,7 @@ public:
 	virtual void OnInitConnection(const std::string& msg) = 0;
 	virtual void OnAccept(const std::string& msg) = 0;
 	virtual void OnDisconnet(const std::string& msg) = 0;
-	virtual void OnRecieveMessage(const std::string& msg) = 0;
+	virtual void OnReceiveMessage(const std::string& msg) = 0;
 	virtual void OnSendMessage(const std::string& msg) = 0;
 	virtual void OnError(const std::string& msg) = 0;
 };

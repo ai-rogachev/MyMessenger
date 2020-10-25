@@ -9,8 +9,8 @@
 #include "CommandManager.h"
 
 ClientWinUnBlockConnection::ClientWinUnBlockConnection() :
-    m_hostName("188.243.16.111")
-    , m_port("11044")
+	m_hostName("127.0.0.1")
+	, m_port("11044")
 {
 }
 
@@ -18,7 +18,7 @@ ClientWinUnBlockConnection::~ClientWinUnBlockConnection()
 {
 }
 
-bool ClientWinUnBlockConnection::CreateClientConnection()
+bool ClientWinUnBlockConnection::CreateConnection()
 {
 	if (!InitWinSock())
 		return false;
@@ -35,63 +35,68 @@ bool ClientWinUnBlockConnection::RunLoop()
 		FD_ZERO(&m_writeSet);
 		FD_ZERO(&m_readSet);
 		FD_SET(m_clientSocket, &m_readSet);
-		
-        IClient* client = m_engine->GetClient();
-        if (m_engine->IsClientStoped() && client->IsSendMsgEmpty())
-            break;
 
-        if (!client->IsSendMsgEmpty())
-            FD_SET(m_clientSocket, &m_writeSet);
-        else
-            FD_SET(m_clientSocket, &m_readSet);
+		// TODO stop loop
+		auto client = m_engine->GetClient();
+		if (!client)
+		{
+			throw FALSE;
+			break;
+		}
 
-        timeval time_out; // Таймаут
-        time_out.tv_sec = 0;time_out.tv_usec = 100000; //Таймаут 0.1 секунды.
+		//IClient* client = m_engine->GetClient();
+		auto hasSendMsg = client->hasSendMsg();
+		if (hasSendMsg)
+			FD_SET(m_clientSocket, &m_writeSet);
+		else
+			FD_SET(m_clientSocket, &m_readSet);
 
-        int m_selectCount = select(0, &m_readSet, &m_writeSet, NULL, &time_out);
+		timeval time_out; // Таймаут
+		time_out.tv_sec = 0;
+		time_out.tv_usec = 100000; //Таймаут 0.1 секунды.
+
+		int m_selectCount = select(0, &m_readSet, &m_writeSet, NULL, &time_out);
 		if (m_selectCount == SOCKET_ERROR)
 		{
 			int error = WSAGetLastError();
 			if (WSAGetLastError() != WSAEWOULDBLOCK)
 			{
 			}
+			// TODO write log file
 			// printf("select() returned with error %d\n", WSAGetLastError());
-            // return false;
-            continue;
+			// return false;
+		continue;
 		}
 		else
 		{
+			// TODO write log file
 			// printf("select() is OK!\n");
 		}
 
-        if (FD_ISSET(m_clientSocket, &m_readSet))
+		if (FD_ISSET(m_clientSocket, &m_readSet))
 		{
-            if (RecvCommand(client))
-            {
-                // TODO callback to engine
-                m_engine->CallbackRecvMessage(client);
-            }
+			auto msg = RecvMsg();
+			client->AddUnprocessedRecvMsg(std::move(msg));
 		}
-        if (FD_ISSET(m_clientSocket, &m_writeSet))
+		if (FD_ISSET(m_clientSocket, &m_writeSet))
 		{
-            if (!client->IsSendMsgEmpty())
-			{
-                m_engine->CallbackSendMessage(client);
-                SendCommand(client);
-			}
+			auto msg = client->GetSendMsg();
+			SendMsg(msg);
 		}
 	}
-	return true;	
+	return true;
 }
 
-bool ClientWinUnBlockConnection::SendCommand(IClient* client)
+// Вопрос - после ошибки отправки сообщение теряется
+bool ClientWinUnBlockConnection::SendMsg(std::unique_ptr<Message>& msg)
 {
 	// command to JSON string
-    std::string buffer = client->GetSendMsg(); //cmd.ToString();
+	//auto msg = m_cmdManager->GetProcessedSendMsg();
+	std::string buffer = msg->GetMsg();
 	if (buffer.empty())
 		return false;
 
-	int bufferSize = buffer.size();
+	size_t bufferSize = buffer.size();
 	std::string strBufSize = std::to_string((int) bufferSize);
 
 	bufferSize = bufferSize + strBufSize.size() + 1;
@@ -107,7 +112,8 @@ bool ClientWinUnBlockConnection::SendCommand(IClient* client)
 		int res = send(m_clientSocket, buffer.c_str(), bufferSize, NULL);
 		if (res == SOCKET_ERROR)
 		{
-			printf("send buffer failed with error: %d\n", WSAGetLastError());
+			// TODO write to log
+			//printf("send buffer failed with error: %d\n", WSAGetLastError());
 			closesocket(m_clientSocket);
 			WSACleanup();
 			return false;
@@ -115,11 +121,10 @@ bool ClientWinUnBlockConnection::SendCommand(IClient* client)
 		bufSize -= res;
 	}
 
-    client->SetSendMsg("");
 	return true;
 }
 
-bool ClientWinUnBlockConnection::RecvCommand(IClient* client)
+std::unique_ptr<Message> ClientWinUnBlockConnection::RecvMsg()
 {
 	// get buffer size
 	std::vector<char> bufSize(g_bufferSize);
@@ -131,8 +136,9 @@ bool ClientWinUnBlockConnection::RecvCommand(IClient* client)
 
 	while (bufferSize > 0)
 	{
-        if (m_engine->IsClientStoped())
-            break;
+		// TODO write to log
+		//if (m_engine->IsClientStoped())
+		//break;
 
 		std::fill(bufSize.begin(), bufSize.end(), 0);
 		int iRes = recv(m_clientSocket, &bufSize[0], bufSize.size(), NULL);
@@ -140,14 +146,16 @@ bool ClientWinUnBlockConnection::RecvCommand(IClient* client)
 		{
 			if (WSAGetLastError() != WSAEWOULDBLOCK)
 			{
-				printf("shutdown failed with error: %d\n", WSAGetLastError());
+				// TODO write to log
+				//printf("shutdown failed with error: %d\n", WSAGetLastError());
 				closesocket(m_clientSocket);
 				WSACleanup();
 				return false;
 			}
 			else
 			{
-				printf("recv() is OK!\n");
+				// TODO write to log
+				//printf("recv() is OK!\n");
 				return false;
 			}
 		}
@@ -170,15 +178,11 @@ bool ClientWinUnBlockConnection::RecvCommand(IClient* client)
 		}
 		bufferSize -= iRes;
 	}
+	// TODO write to log
+	//std::cout << args << std::endl;
 
-	std::cout << args << std::endl;
-    client->SetRecvMsg(args);
-
-	return true;
-}
-
-void ClientWinUnBlockConnection::ReadConfigFile()
-{
+	auto msg = std::make_unique<Message>(args);	
+	return msg;
 }
 
 bool ClientWinUnBlockConnection::InitWinSock()
@@ -195,7 +199,7 @@ bool ClientWinUnBlockConnection::InitWinSock()
 
 	struct addrinfo hints;
 	ZeroMemory(&hints, sizeof(hints));
-    hints.ai_family = AF_INET;
+hints.ai_family = AF_INET;
 	hints.ai_socktype = SOCK_STREAM;
 	hints.ai_protocol = IPPROTO_TCP;
 
@@ -236,8 +240,8 @@ bool ClientWinUnBlockConnection::ConnectToSrv()
 		{
 			closesocket(m_clientSocket);
 			m_clientSocket = INVALID_SOCKET;
-            int error = WSAGetLastError();
-            fprintf(stderr, "error: connect()=%d\n", WSAGetLastError());
+		int error = WSAGetLastError();
+		fprintf(stderr, "error: connect()=%d\n", WSAGetLastError());
 			continue;
 		}
 		break;
@@ -254,7 +258,7 @@ bool ClientWinUnBlockConnection::ConnectToSrv()
 	if (!MakeNonblocking(m_clientSocket))
 		return false;
 
-    //m_engine->GetClient()->SetSocket(m_clientSocket);
+	m_engine->GetClient()->SetSocket(m_clientSocket);
 	return true;
 }
 
@@ -268,5 +272,18 @@ bool ClientWinUnBlockConnection::MakeNonblocking(SOCKET handle)
 		return false;
 	}
 	return true;
+}
+void ClientWinUnBlockConnection::SetEngine(IClientEngine* engine)
+{
+	m_engine = engine;
+}
+
+bool ClientWinUnBlockConnection::Start()
+{
+	return RunLoop();
+}
+
+void ClientWinUnBlockConnection::Stop()
+{
 }
 #endif

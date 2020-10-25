@@ -28,7 +28,4 @@ public:
 	virtual IClient* GetNextClient() = 0;
 	virtual IClient* GetClient(size_t i) = 0;
 	virtual IClient* CreateClient(uint32_t socket) = 0;
-
-	virtual void CallbackRecieveMsg(IClient* client) = 0;
-	virtual void CallbackSendMsg(IClient* client) = 0;
 };

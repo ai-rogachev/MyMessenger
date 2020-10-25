@@ -1,9 +1,9 @@
 #pragma once
 
-#include "ILogHandler.h"
+#include "ILogger.h"
 namespace Log
 {
-	class LogFile : public ILogHandler
+	class LogFile : public ILogger
 	{
 	public:
 		LogFile(const std::string& path);

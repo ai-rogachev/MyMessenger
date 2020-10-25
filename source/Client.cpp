@@ -3,34 +3,27 @@
 */
 #include "Client.h"
 #include "Message.h"
+#include "CommandManager.h"
 
 Client::Client() :
-	m_bufferSize(0)
+	m_socket(0)
+	, m_bufferSize(0)
+	, m_status(CS_OFFLINE)
 {
+	m_cmdManager = std::make_unique<CommandManager>();
 }
 
 Client::~Client()
 {
 }
 
-void Client::SetMsg(std::unique_ptr<Message> msg)
+void Client::SetPassword(const std::string& password)
 {
-	m_clientMsg = std::move(msg);
-}
-
-Message* Client::GetMsg()
-{
-	return m_clientMsg.get();
-}
-
-void Client::SetPassword(const std::string & password)
-{
-	m_hashPassword = password;
 }
 
 std::string Client::GetPassword()
 {
-	return m_hashPassword;
+	return std::string();
 }
 
 void Client::SetLogin(const std::string & login)
@@ -62,32 +55,63 @@ IClient::CLIENT_STATUS Client::GetStatus()
 	return m_status;
 }
 
-std::string Client::GetRecvMsg()
+void Client::SetSocket(uint32_t handle)
 {
-	return m_recvMsg;
+	m_socket = handle;
 }
 
-void Client::SetRecvMsg(const std::string & str)
+uint32_t Client::GetSocket()
 {
-    m_recvMsg.replace(m_recvMsg.begin(), m_recvMsg.end(), str);
+	return m_socket;
 }
 
-bool Client::IsRecvMsgEmpty()
+uint64_t Client::GetBufferSize()
 {
-    return m_recvMsg.empty();
+	return m_bufferSize;
 }
 
-std::string Client::GetSendMsg()
+void Client::SetBufferSize(uint32_t bufferSize)
 {
-    return m_sendMsg;
+	m_bufferSize = bufferSize;
 }
 
-void Client::SetSendMsg(const std::string & str)
+void Client::SetBufferSize(std::string& bufferSize)
 {
-    m_sendMsg.replace(m_sendMsg.begin(), m_sendMsg.end(), str);
+	m_bufferSize = std::stoul(bufferSize);
 }
 
-bool Client::IsSendMsgEmpty()
+void Client::AddUnprocessedRecvMsg(std::unique_ptr<Message> msg)
 {
-    return m_sendMsg.empty();
+	m_cmdManager->AddUnprocessedRecvMsg(std::move(msg));
+}
+
+void Client::SetCmdManager(std::unique_ptr<ICommandManager> cmdManager)
+{
+	m_cmdManager = std::move(cmdManager);
+}
+
+void Client::SetContext(CmdContext* context)
+{
+	m_cmdManager->SetContext(context);
+}
+
+void Client::ExecuteCmd()
+{
+	m_cmdManager->Execute();
+}
+
+// Для отправки
+std::unique_ptr<Message> Client::GetSendMsg()
+{
+	return m_cmdManager->GetSendMsg();
+}
+
+bool Client::hasSendMsg()
+{
+	return m_cmdManager->hasSendMsg();
+}
+
+void Client::AddProcessedSendCmd(std::unique_ptr<Command> msg)
+{
+	m_cmdManager->AddProcessedSendCmd(std::move(msg));
 }

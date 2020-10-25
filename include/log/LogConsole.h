@@ -1,9 +1,9 @@
 #pragma once
 
-#include "ILogHandler.h"
+#include "ILogger.h"
 namespace Log
 {
-	class LogConsole : public ILogHandler
+	class LogConsole : public ILogger
 	{
 	public:
 		void LogEvent(LOG_EVENT_TYPE eventType, const std::string& msg) override;

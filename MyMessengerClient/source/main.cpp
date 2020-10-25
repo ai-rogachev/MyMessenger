@@ -2,83 +2,85 @@
 */
 #include <iostream>
 
+#include "IViewManager.h"
+
+#include "CmdContextClient.h"
 #include "ClientEngine.h"
 #include "Client.h"
-#include "Command.h"
 
-void Execute(IClientEngine* clientEngine, IClient* client)
+class ConsoleMyMessenger : public IViewManager
 {
-	while (true)
+public:
+	ConsoleMyMessenger()
 	{
-		if (!clientEngine->IsCommandRecvQueueEmpty())
-		{
-			std::unique_ptr<Command> cmdRecv = clientEngine->GetRecvCommand();
-			if (cmdRecv == nullptr)
-				continue;
+		m_engine = std::make_unique<ClientEngine>();
+		m_engine->SetViewManager(this);
 
-			cmdRecv->SetClientEngine(clientEngine);
-			cmdRecv->SetClient(client);
-			cmdRecv->Execute();
+		m_client = m_engine->GetClient();
+	}
+
+	// Inherited via IViewManager
+	virtual void AddCommand(Command* cmd) override
+	{
+	}
+
+	void Start()
+	{
+		std::string login, pwd;
+		std::cout << "Enter login and password : " << std::endl;
+		std::cin >> login >> pwd;
+
+		Login(login, pwd);
+		m_client->ExecuteCmd();
+
+		m_engine->Start();
+
+		// запросов пользователя
+		while (true)
+		{
+			m_client->ExecuteCmd();
 		}
 	}
-}
+
+private:
+	void Login(std::string& login, std::string& pwd)
+	{
+		m_client->SetLogin(login);
+		m_client->SetPassword(pwd);
+
+		m_engine->GetController()->Login(login, pwd);
+	}
+
+	void Logout()
+	{
+	}
+
+	virtual void LoginAccept() override
+	{
+		std::cout << "Login accept" << std::endl;
+	}
+
+	virtual void RegistreAccept() override
+	{
+	}
+
+	virtual void ShowMessage(IClient* client) override
+	{
+	}
+
+	virtual void ShowError(const std::string& error) override
+	{
+	}
+
+private:
+	IClient* m_client;
+	std::unique_ptr<IClientEngine> m_engine;
+};
 
 int main()
 {
-	std::unique_ptr<IClientEngine> clientEngine = std::make_unique<ClientEngine>();
-	std::unique_ptr<IClient> client = std::make_unique<Client>();
-
-	if (clientEngine->CreateClient())
-		clientEngine->Run();
-
-	std::string login("client1");
-	std::string password("password");
-	std::string hashSession("");
-
-	client->SetLogin(login);
-	client->SetPassword(password);
-
-	auto ExecuteMsg = [&]()
-	{
-		Execute(clientEngine.get(), client.get());
-	};
-
-	std::thread threadExecute(ExecuteMsg);
-	threadExecute.detach();
-
-	auto cmdReg = std::make_unique<CmdRegisterClient>(login, password);
-	auto cmdLogin = std::make_unique<CmdLogin>(login, password);
-
-	if (clientEngine != nullptr)
-	{
-		//clientEngine->AddSendCommand(std::move(cmdReg));
-		clientEngine->AddSendCommand(std::move(cmdLogin));
-	}
-
-	while (hashSession.empty())
-		hashSession = client->GetSessionHash();
-
-	// In main thread read text from consol
-	std::string line;
-	std::string lineRes;
-	while (std::getline(std::cin, line))
-	{
-		std::string clientSend("client1");
-		std::string clientRecv("client1");
-
-		auto cmdMsg = std::make_unique<CmdMessage>(login, clientRecv,
-			line, hashSession);
-
-		if (clientEngine != nullptr)
-			clientEngine->AddSendCommand(std::move(cmdMsg));
-	}
-
-	//system("pause");
-	//threadExecute.join();
-
-	auto cmdLogout = std::make_unique<CmdLogout>(login, hashSession);
-	if (clientEngine != nullptr)
-		clientEngine->AddSendCommand(std::move(cmdLogout));
+	ConsoleMyMessenger messenger;
+	messenger.Start();
 
 	system("pause");
 	return 0;

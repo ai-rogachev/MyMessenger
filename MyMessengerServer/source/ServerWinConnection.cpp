@@ -6,6 +6,7 @@
 
 ServerWinConnection::ServerWinConnection() :
 	m_port("11044")
+	, m_bufferSize(1024)
 {
 }
 
@@ -15,6 +16,8 @@ ServerWinConnection::~ServerWinConnection()
 
 bool ServerWinConnection::CreateServerConnection()
 {
+	//LoadSetting();
+
 	if (!InitWinSock())
 		return false;
 	if (!CreateWinSock())
@@ -27,12 +30,14 @@ bool ServerWinConnection::CreateServerConnection()
 	return true;
 }
 
-bool ServerWinConnection::SendMessage(IClient* client)
+bool ServerWinConnection::SendMessage(Message* msg)
 {
+	auto client = msg->GetOwner();
 	SOCKET clientSocket = client->GetSocket();
 
 	// command to JSON string
-	std::string buffer = client->GetSendMsg();
+
+	std::string buffer = msg->GetMsg();
 	if (buffer.empty())
 		return false;
 
@@ -52,7 +57,7 @@ bool ServerWinConnection::SendMessage(IClient* client)
 		int res = send(clientSocket, buffer.c_str(), bufferSize, NULL);
 		if (res == SOCKET_ERROR)
 		{
-			m_eventsHandler->OnRecieveMessage
+			m_eventsHandler->OnReceiveMessage
 				(string_format("send buffer failed with error: %d", 
 					WSAGetLastError()));
 
@@ -62,20 +67,18 @@ bool ServerWinConnection::SendMessage(IClient* client)
 		}
 		bufSize -= res;
 	}
-
-	client->SetSendMsg("");
 	return true;
 }
 
-bool ServerWinConnection::RecvMessage(IClient* client)
+std::unique_ptr<Message> ServerWinConnection::RecvMessage(IClient* client)
 {
 	SOCKET clientSocket = client->GetSocket();
 	// get buffer size
-	std::vector<char> bufSize(g_bufferSize);
+	std::vector<char> bufSize(m_bufferSize);
 
 	std::string size;
 	std::string args;
-	unsigned bufferSize = g_bufferSize;
+	unsigned bufferSize = m_bufferSize;
 	bool bSetSize = false;
 
 	while (bufferSize > 0)
@@ -137,18 +140,41 @@ bool ServerWinConnection::RecvMessage(IClient* client)
 		}
 		bufferSize -= iRes;
 	}
-	m_eventsHandler->OnRecieveMessage(args);
+	m_eventsHandler->OnReceiveMessage(args);
 
-	// save message into client
-	client->SetRecvMsg(args);
-
-	return true;
+	std::unique_ptr<Message> msg = std::make_unique<Message>(args);
+	return msg;
 }
 
 void ServerWinConnection::CloseClientConnection(IClient * client)
 {
 	closesocket(client->GetSocket());
 	m_engine->RemoveClient(client);
+}
+
+std::string ServerWinConnection::GetPort()
+{
+	return m_port;
+}
+
+void ServerWinConnection::SetPort(std::string& port)
+{
+	m_port = port;
+}
+
+unsigned ServerWinConnection::GetBufferSize()
+{
+	return m_bufferSize;
+}
+
+void ServerWinConnection::SetBufferSize(unsigned size)
+{
+	m_bufferSize = size;
+}
+
+void ServerWinConnection::LoadSetting()
+{
+	m_settings->Load(this);
 }
 
 bool ServerWinConnection::RunLoop()
@@ -164,7 +190,7 @@ bool ServerWinConnection::RunLoop()
 		IClient* client = m_engine->GetNextClient();
 		while (client != nullptr)
 		{
-			if (!client->IsSendMsgEmpty())
+			if (client->hasSendMsg())
 				FD_SET(client->GetSocket(), &m_writeSet);
 			else
 				FD_SET(client->GetSocket(), &m_readSet);
@@ -200,9 +226,13 @@ bool ServerWinConnection::RunLoop()
 			if (FD_ISSET(client->GetSocket(), &m_readSet))
 			{
 				--m_selectCount;
-				if (RecvMessage(client))
+				auto msg = RecvMessage(client);
+				if (msg)
 				{
-					m_engine->CallbackRecieveMsg(client);
+					msg->SetOwner(client);
+					client->AddUnprocessedRecvMsg(std::move(msg));
+					// очень временно !! - потом убрать.
+					client->ExecuteCmd();
 				}
 				else
 				{
@@ -213,8 +243,8 @@ bool ServerWinConnection::RunLoop()
 			if (FD_ISSET(client->GetSocket(), &m_writeSet))
 			{
 				--m_selectCount;
-				m_engine->CallbackSendMsg(client);
-				SendMessage(client);
+				auto msg = client->GetSendMsg();
+				SendMessage(msg.get());
 			}
 			client = m_engine->GetNextClient();
 		}
@@ -363,5 +393,23 @@ bool ServerWinConnection::MakeNonblocking(SOCKET handle)
 		return false;
 	}
 	return true;
+}
+
+ISettings* ServerWinConnection::GetSettings()
+{
+	return nullptr;
+}
+
+void ServerWinConnection::SetSettings(ISettings* settings)
+{
+}
+
+Log::ILogger* ServerWinConnection::GetLogger()
+{
+	return nullptr;
+}
+
+void ServerWinConnection::SetLogger(Log::ILogger* logger)
+{
 }
 #endif

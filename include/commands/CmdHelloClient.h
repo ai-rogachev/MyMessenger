@@ -17,6 +17,4 @@ public:
 
 private:
 	IProtection* m_pProto;
-
 };
-

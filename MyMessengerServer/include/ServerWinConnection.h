@@ -16,10 +16,9 @@ struct IUnknown;
 #pragma comment (lib, "AdvApi32.lib")
 
 #include "IClient.h"
+#include "ISettings.h"
 #include "IServerConnection.h"
 #include "IServerConnectionEventsHandler.h"
-
-static const unsigned g_bufferSize = 1024;
 
 class ServerWinConnection : public IServerConnection
 {
@@ -38,9 +37,25 @@ public:
 		m_eventsHandler = handler;
 	}
 
-	bool SendMessage(IClient* client);
-	bool RecvMessage(IClient* client);
+	bool SendMessage(Message* msg);
+	std::unique_ptr<Message> RecvMessage(IClient* client);
 	void CloseClientConnection(IClient* client);
+
+	// Settings
+	std::string GetPort();
+	void SetPort(std::string& port);
+
+	unsigned GetBufferSize();
+	void SetBufferSize(unsigned size);
+
+	void LoadSetting();
+
+	// Inherited via IModule
+	virtual ISettings* GetSettings() override;
+	virtual void SetSettings(ISettings* settings) override;
+
+	virtual Log::ILogger* GetLogger() override;
+	virtual void SetLogger(Log::ILogger* logger) override;
 
 private:
 	struct addrinfo* m_socketInfo = NULL;
@@ -49,10 +64,12 @@ private:
 	FD_SET m_readSet;
 
 	std::string m_port;
+	unsigned m_bufferSize;
 	int m_selectCount;
 
 	IServerEngine* m_engine;
 	IServerConnectionEventsHandler* m_eventsHandler;
+	ISettings* m_settings;
 private:
 	void ReadConfigFile();
 

@@ -5,7 +5,7 @@
 
 void mainLoop()
 {
-	std::unique_ptr<IServerEngine> server = std::unique_ptr<IServerEngine>(new ServerEngine());
+	std::unique_ptr<IServerEngine> server = std::make_unique<ServerEngine>();
 	if (server->CreateServer())
 		server->Run();
 }

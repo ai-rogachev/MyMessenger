@@ -1,6 +1,7 @@
 #pragma once
 
 #include <string>
+
 namespace Log
 {
 	const int TYPE_LENGTH = 9;
@@ -14,7 +15,7 @@ namespace Log
 		LET_TRACE
 	};
 
-	class ILogHandler
+	class ILogger
 	{
 	public:
 		virtual void LogEvent(LOG_EVENT_TYPE eventType, const std::string& msg) = 0;

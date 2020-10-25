@@ -2,7 +2,7 @@
 
 #include <string>
 
-class ICryptoPro
+class IEncrypter
 {
 public:
 	virtual std::string GetPublicKey() = 0;

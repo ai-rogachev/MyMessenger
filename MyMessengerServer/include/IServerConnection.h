@@ -2,10 +2,11 @@
 /*
 	2020-01-15
 */
+#include "IModule.h"
 #include "IServerEngine.h"
 #include "IServerConnectionEventsHandler.h"
 
-class IServerConnection
+class IServerConnection : public IModule
 {
 public:
 	virtual bool RunLoop() = 0;

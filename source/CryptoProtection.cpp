@@ -70,3 +70,8 @@ std::string CryptoProtection::DecryptText(const std::string & text)
 	// TODO DecryptText
     return text;
 }
+
+Message* CryptoProtection::Handle(Message* request)
+{
+	return nullptr;
+}

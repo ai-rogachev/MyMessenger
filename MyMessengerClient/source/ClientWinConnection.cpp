@@ -119,37 +119,27 @@ bool ClientWinConnection::RecvCommand(std::unique_ptr<Command>& cmd)
 
 bool ClientWinConnection::RunSendLoop()
 {
-	// �������� ����� �� ������
-	// ������� JSON ��������� ������ �� ������
-	// ��������� ������
-	// �������� JSON �������
-	// ������������ ����������� ������ 
-	// - ��������� ������� - ������� ��������� � �������
-	// � ������ ������������ ������� �� �������.
-
 	while (true)
 	{
-		if (!m_engine->IsCommandSendQueueEmpty())
-		{
-			std::unique_ptr<Command> cmdSend = m_engine->GetSendCommand();
-			if (cmdSend != nullptr)
-				SendCommand(*cmdSend);
-		}
+		//if (!m_engine->IsCommandSendQueueEmpty())
+		//{
+		//	std::unique_ptr<Command> cmdSend = m_engine->GetSendCommand();
+		//	if (cmdSend != nullptr)
+		//		SendCommand(*cmdSend);
+		//}
 	}
 }
 
-// �������� ����� �� ������
-// ������� JSON ��������� ������ �� ������
 bool ClientWinConnection::RunRecvLoop()
 {
 	while (true)
 	{
-		std::unique_ptr<Command> cmdRecv = nullptr;
-		if (RecvCommand(cmdRecv))
-		{
-            //cmdRecv->SetClientEngine(m_engine);
-			m_engine->AddRecvCommand(std::move(cmdRecv));
-		}
+		//std::unique_ptr<Command> cmdRecv = nullptr;
+		//if (RecvCommand(cmdRecv))
+		//{
+        //    //cmdRecv->SetClientEngine(m_engine);
+		//	m_engine->AddRecvCommand(std::move(cmdRecv));
+		//}
 	}
 }
 
